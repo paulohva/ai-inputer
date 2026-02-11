@@ -8,6 +8,10 @@ interface LogEntry {
   status: "pending" | "running" | "success" | "error";
   response?: string;
   filesChanged?: string[];
+  /** Saída em tempo real do agente (enquanto status === "running") */
+  liveOutput?: string;
+  /** Último heartbeat recebido (para mostrar "conexão ativa") */
+  lastHeartbeat?: number;
 }
 
 export default function App() {
@@ -21,15 +25,17 @@ export default function App() {
     logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim() || isLoading) return;
+  const submitPrompt = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || isLoading) return;
 
+    const entryId = crypto.randomUUID();
     const entry: LogEntry = {
-      id: crypto.randomUUID(),
+      id: entryId,
       timestamp: new Date(),
-      prompt: prompt.trim(),
+      prompt: trimmed,
       status: "running",
+      liveOutput: "",
     };
 
     setLogs((prev) => [...prev, entry]);
@@ -41,33 +47,90 @@ export default function App() {
     }
 
     try {
-      const res = await fetch("/api/agent", {
+      const res = await fetch("/api/agent?stream=1", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: entry.prompt }),
+        body: JSON.stringify({ prompt: trimmed }),
       });
 
-      const data = await res.json();
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Erro na requisição");
+      }
 
-      if (!res.ok) throw new Error(data.error || "Erro na requisição");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
 
-      setLogs((prev) =>
-        prev.map((l) =>
-          l.id === entry.id
-            ? {
-                ...l,
-                status: "success",
-                response: data.summary,
-                filesChanged: data.filesChanged,
-              }
-            : l
-        )
-      );
+      const processLine = (line: string) => {
+        if (!line.startsWith("data: ")) return;
+        try {
+          const data = JSON.parse(line.slice(6));
+          if (data.type === "stdout" || data.type === "stderr") {
+            setLogs((prev) =>
+              prev.map((l) =>
+                l.id === entryId
+                  ? { ...l, liveOutput: (l.liveOutput ?? "") + (data.text ?? "") }
+                  : l
+              )
+            );
+          } else if (data.type === "done") {
+            setLogs((prev) =>
+              prev.map((l) =>
+                l.id === entryId
+                  ? {
+                      ...l,
+                      status: "success",
+                      response: data.summary,
+                      filesChanged: data.filesChanged ?? [],
+                      liveOutput: undefined,
+                      lastHeartbeat: undefined,
+                    }
+                  : l
+              )
+            );
+          } else if (data.type === "error") {
+            setLogs((prev) =>
+              prev.map((l) =>
+                l.id === entryId
+                  ? {
+                      ...l,
+                      status: "error",
+                      response: data.message,
+                      liveOutput: undefined,
+                      lastHeartbeat: undefined,
+                    }
+                  : l
+              )
+            );
+          } else if (data.type === "heartbeat") {
+            setLogs((prev) =>
+              prev.map((l) =>
+                l.id === entryId ? { ...l, lastHeartbeat: data.ts ?? Date.now() } : l
+              )
+            );
+          }
+        } catch {
+          // ignore parse errors
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          buffer.split("\n").forEach(processLine);
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        lines.forEach(processLine);
+      }
     } catch (err: any) {
       setLogs((prev) =>
         prev.map((l) =>
-          l.id === entry.id
-            ? { ...l, status: "error", response: err.message }
+          l.id === entryId
+            ? { ...l, status: "error", response: err.message, liveOutput: undefined }
             : l
         )
       );
@@ -76,10 +139,15 @@ export default function App() {
     }
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitPrompt(prompt);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      handleSubmit(e);
+      submitPrompt(prompt);
     }
   };
 
@@ -109,64 +177,9 @@ export default function App() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>
-        <div className={styles.headerContent}>
-          <div className={styles.logo}>
-            <span className={styles.logoIcon}>&#9674;</span>
-            <h1>IA Interface Bot</h1>
-          </div>
-          <p className={styles.subtitle}>
-            Descreva uma feature e o agente AI vai implementar neste projeto em
-            tempo real
-          </p>
-        </div>
-      </header>
-
       <main className={styles.main}>
-        <div className={styles.logsSection}>
-          {logs.length === 0 ? (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>&#9889;</div>
-              <h2>Nenhuma solicitação ainda</h2>
-              <p>
-                Descreva uma feature, correção ou melhoria no formulário abaixo.
-                <br />O agente AI vai modificar os arquivos deste projeto
-                automaticamente.
-              </p>
-              <div className={styles.suggestions}>
-                <button
-                  className={styles.suggestion}
-                  onClick={() =>
-                    setPrompt(
-                      "Adicionar um botão de tema claro/escuro no header"
-                    )
-                  }
-                >
-                  Adicionar toggle de tema
-                </button>
-                <button
-                  className={styles.suggestion}
-                  onClick={() =>
-                    setPrompt(
-                      "Adicionar um footer com links para redes sociais"
-                    )
-                  }
-                >
-                  Adicionar footer
-                </button>
-                <button
-                  className={styles.suggestion}
-                  onClick={() =>
-                    setPrompt(
-                      "Mostrar a hora atual no header, atualizando a cada segundo"
-                    )
-                  }
-                >
-                  Relógio no header
-                </button>
-              </div>
-            </div>
-          ) : (
+        {logs.length > 0 && (
+          <div className={styles.logsSection}>
             <div className={styles.logsList}>
               {logs.map((entry) => (
                 <div
@@ -191,6 +204,17 @@ export default function App() {
                     </span>
                   </div>
                   <div className={styles.logPrompt}>{entry.prompt}</div>
+                  {entry.status === "running" && (
+                    <div className={styles.logLive}>
+                      <pre>
+                        {entry.liveOutput
+                          ? entry.liveOutput
+                          : entry.lastHeartbeat
+                            ? "Executando… (conexão ativa — o agente pode levar 1–2 min)"
+                            : "Conectando…"}
+                      </pre>
+                    </div>
+                  )}
                   {entry.response && (
                     <div className={styles.logResponse}>
                       <pre>{entry.response}</pre>
@@ -212,7 +236,36 @@ export default function App() {
               ))}
               <div ref={logsEndRef} />
             </div>
-          )}
+          </div>
+        )}
+
+        <div className={styles.actionBar}>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+            onClick={() =>
+              submitPrompt(
+                "Adicione um título 'IA Interface Bot' no topo da página com um subtítulo descritivo."
+              )
+            }
+          >
+            Teste rápido
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            TESTE3
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            TESTE4
+          </button>
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
@@ -240,7 +293,7 @@ export default function App() {
             </button>
           </div>
           <div className={styles.hint}>
-            <kbd>Ctrl</kbd> + <kbd>Enter</kbd> para enviar
+            <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
           </div>
         </form>
       </main>
