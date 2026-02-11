@@ -177,11 +177,7 @@ export default function App() {
 
   return (
     <div className={styles.container}>
-      <div className={styles.topBar}>
-        <button type="button" className={styles.teste1Btn}>
-          REGUINHO
-        </button>
-      </div>
+      <div className={styles.topBar} />
       <main className={styles.main}>
         {logs.length > 0 && (
           <div className={styles.logsSection}>
@@ -243,63 +239,6 @@ export default function App() {
             </div>
           </div>
         )}
-
-        <div className={styles.actionBar}>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-            onClick={() =>
-              submitPrompt(
-                "Adicione um título 'IA Interface Bot' no topo da página com um subtítulo descritivo."
-              )
-            }
-          >
-            Teste rápido
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            TESTE3
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            TESTE4
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            TESTE5
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            TESTE6
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            reguinho 2
-          </button>
-          <button
-            type="button"
-            className={styles.teste1Btn}
-            disabled={isLoading}
-          >
-            COXINHA
-          </button>
-        </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.inputWrapper}>

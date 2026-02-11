@@ -40,8 +40,7 @@ export function startTelegramBot(): void {
 
   const mainKeyboard: TelegramBot.SendMessageOptions = {
     reply_markup: {
-      keyboard: [[{ text: "REGUINHO" }, { text: "REGUINHO 2" }]],
-      resize_keyboard: true,
+      remove_keyboard: true,
     },
   };
 
@@ -54,21 +53,6 @@ export function startTelegramBot(): void {
     const chatId = msg.chat.id;
     console.log("   Telegram: mensagem recebida, text:", text ? `"${text.slice(0, 80)}..."` : "(vazio)");
     if (!text) return;
-
-    // Botão "reguinho" — limpar histórico
-    if (text === "REGUINHO") {
-      chatHistory.delete(chatId);
-      await bot.sendMessage(chatId, "🧹 Histórico limpo!", mainKeyboard);
-      console.log(`   Telegram: histórico limpo para chatId ${chatId}`);
-      return;
-    }
-
-    // Botão "reguinho 2"
-    if (text === "REGUINHO 2") {
-      await bot.sendMessage(chatId, "🚀 Reguinho 2 ativado!", mainKeyboard);
-      console.log(`   Telegram: reguinho 2 clicado por chatId ${chatId}`);
-      return;
-    }
 
     // Ignorar comandos (ex.: /start) — não enviar ao agente
     if (text.startsWith("/")) {
