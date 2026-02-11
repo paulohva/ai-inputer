@@ -80,7 +80,7 @@ export function runCursorCliAgent(userPrompt: string): Promise<AgentResult> {
       userPrompt,
       "",
       "REGRAS OBRIGATÓRIAS:",
-      "1. Só podes criar ou editar ficheiros em src/ e index.html. Proibido tocar em server/, package.json, package-lock.json, vite.config.ts, tsconfig.json, .env, .env.example, README.md.",
+      "1. Só podes criar ou editar ficheiros em src/, server/ e index.html. Proibido tocar em package.json, package-lock.json, vite.config.ts, tsconfig.json, .env, .env.example, README.md.",
       "2. Não faças refactors nem alteres código que o utilizador não pediu. Ex.: se pediu 'adicionar botão X', adiciona só esse botão.",
       "3. No fim responde APENAS com uma frase em português a resumir o que fizeste. Não escrevas 'Ready', 'What would you like', nem perguntas.",
       "",
@@ -102,11 +102,36 @@ export function runCursorCliAgent(userPrompt: string): Promise<AgentResult> {
     const agentPath = isWindows ? getAgentPathForWindows() : null;
     const executable = agentPath || "agent";
 
-    const child = spawn(executable, ["-p", "--force", prompt], {
-      cwd: PROJECT_ROOT,
-      shell: isWindows,
-      env,
-    });
+    // No Windows: passar o prompt na linha de comando pode falhar (limite de tamanho, parsing).
+    // Usar ficheiro temporário + .bat com stdin, como em runCursorCliAgentStream.
+    let promptFile: string | null = null;
+    let batFile: string | null = null;
+
+    let child: ReturnType<typeof spawn>;
+    if (isWindows && agentPath) {
+      promptFile = path.join(process.env.TEMP || PROJECT_ROOT, "cursor-agent-prompt-" + Date.now() + ".txt");
+      fs.writeFileSync(promptFile, prompt, "utf8");
+      batFile = path.join(process.env.TEMP || PROJECT_ROOT, "cursor-agent-run-" + Date.now() + ".bat");
+      const batLines = [
+        "@echo off",
+        rgDir ? `set "PATH=${rgDir};%PATH%"` : "",
+        `cd /d "${PROJECT_ROOT.replace(/"/g, '""')}"`,
+        `"${agentPath.replace(/"/g, '""')}" -p --force < "${promptFile.replace(/"/g, '""')}"`,
+      ].filter(Boolean);
+      fs.writeFileSync(batFile, batLines.join("\r\n"), "utf8");
+      child = spawn("cmd.exe", ["/c", batFile], {
+        cwd: PROJECT_ROOT,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } else {
+      child = spawn(executable, ["-p", "--force", prompt], {
+        cwd: PROJECT_ROOT,
+        shell: isWindows,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
 
     let stdout = "";
     let stderr = "";
@@ -132,7 +157,25 @@ export function runCursorCliAgent(userPrompt: string): Promise<AgentResult> {
       }
     });
 
+    const AGENT_TIMEOUT_MS = 3 * 60 * 1000; // 3 min
+    let settled = false;
+    const timeoutHandle = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGTERM");
+      for (const f of [promptFile, batFile]) {
+        if (f) try { fs.unlinkSync(f); } catch { /* ignore */ }
+      }
+      reject(new Error("O agente excedeu o tempo limite (3 min). Tente um pedido mais curto ou simples."));
+    }, AGENT_TIMEOUT_MS);
+
     child.on("close", (code, signal) => {
+      clearTimeout(timeoutHandle);
+      if (settled) return;
+      settled = true;
+      for (const f of [promptFile, batFile]) {
+        if (f) try { fs.unlinkSync(f); } catch { /* ignore */ }
+      }
       const summary = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n\n");
       const filesChanged = getGitChangedFiles();
 
@@ -230,7 +273,7 @@ export function runCursorCliAgentStream(
       userPrompt,
       "",
       "REGRAS OBRIGATÓRIAS:",
-      "1. Só podes criar ou editar ficheiros em src/ e index.html. Proibido tocar em server/, package.json, package-lock.json, vite.config.ts, tsconfig.json, .env, .env.example, README.md.",
+      "1. Só podes criar ou editar ficheiros em src/, server/ e index.html. Proibido tocar em package.json, package-lock.json, vite.config.ts, tsconfig.json, .env, .env.example, README.md.",
       "2. Não faças refactors nem alteres código que o utilizador não pediu. Ex.: se pediu 'adicionar botão X', adiciona só esse botão.",
       "3. No fim responde APENAS com uma frase em português a resumir o que fizeste. Não escrevas 'Ready', 'What would you like', nem perguntas.",
       "",

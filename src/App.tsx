@@ -177,6 +177,11 @@ export default function App() {
 
   return (
     <div className={styles.container}>
+      <div className={styles.topBar}>
+        <button type="button" className={styles.teste1Btn}>
+          REGUINHO
+        </button>
+      </div>
       <main className={styles.main}>
         {logs.length > 0 && (
           <div className={styles.logsSection}>
@@ -265,6 +270,34 @@ export default function App() {
             disabled={isLoading}
           >
             TESTE4
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            TESTE5
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            TESTE6
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            reguinho 2
+          </button>
+          <button
+            type="button"
+            className={styles.teste1Btn}
+            disabled={isLoading}
+          >
+            COXINHA
           </button>
         </div>
 

@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { runCursorCliAgent, runCursorCliAgentStream } from "./cursor-cli-agent.js";
+import { startTelegramBot } from "./telegram-bot.js";
 
 dotenv.config();
 
@@ -82,5 +83,6 @@ app.listen(PORT, () => {
   console.log(
     `   CURSOR_API_KEY: ${process.env.CURSOR_API_KEY ? "✅ configurada" : "⚠️  não configurada (use 'agent login' ou .env)"}`
   );
+  startTelegramBot();
   console.log(`   Aguardando solicitações...\n`);
 });
